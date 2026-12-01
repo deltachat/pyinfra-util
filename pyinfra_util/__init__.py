@@ -8,18 +8,29 @@ from pyinfra.facts.files import File
 from pyinfra.operations import apt, files, server
 
 
-def get_pass(filename: str, fail_ok=False) -> str:
-    """Get the data from the password manager."""
+def get_pass(filename: str, fail_ok: bool = False, secrets_hint: str | None = None) -> str:
+    """Get the data from the password manager.
+
+    :param filename: the path of the password in pass (without .gpg in the end)
+    :param fail_ok: whether to raise errors (default), or fail silently
+    :param secrets_hint: the link to a repository where your pass secrets are stored
+    """
+    error_msg = ""
     try:
         print(f"       \033[1mInvoking pass for \033[0m{filename}")
         r = subprocess.run(["pass", "show", filename], capture_output=True)
-        if not fail_ok:
-            assert r.returncode == 0
 
     except FileNotFoundError:
-        print("Please install pass and pull the latest version of our pass secrets")
-        exit()
-    except AssertionError:
+        error_msg = "Please install pass and pull the latest version of our pass secrets"
+    if not r.stdout:
+        error_msg = "Empty passphrase, please pull the latest version of our pass secrets"
+
+    if error_msg:
+        if secrets_hint:
+            error_msg += f" from {secrets_hint}"
+        print(error_msg)
+
+    if r.returncode != 0 and not fail_ok:
         print(f"Pass failed: {r.stderr.decode('utf-8')}")
         exit(r.returncode)
     return r.stdout.decode("utf-8")
