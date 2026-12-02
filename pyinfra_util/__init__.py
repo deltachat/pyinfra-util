@@ -8,20 +8,28 @@ from pyinfra.facts.files import File
 from pyinfra.operations import apt, files, server
 
 
-def get_pass(filename: str, fail_ok=False) -> str:
-    """Get the data from the password manager."""
-    try:
-        print(f"       \033[1mInvoking pass for \033[0m{filename}")
-        r = subprocess.run(["pass", "show", filename], capture_output=True)
-        if not fail_ok:
-            assert r.returncode == 0
+def get_pass(filename: str, fail_ok: bool = False, secrets_hint: str | None = None) -> str:
+    """Get the data from the password manager.
 
+    :param filename: the path of the password in pass (without .gpg in the end)
+    :param fail_ok: whether to raise errors (default), or fail silently
+    :param secrets_hint: the link to a repository where your pass secrets are stored
+    """
+    hint = f" from {secrets_hint}" if secrets_hint else ""
+    print(f"       \033[1mInvoking pass for \033[0m{filename}")
+    try:
+        r = subprocess.run(["pass", "show", filename], capture_output=True)
     except FileNotFoundError:
-        print("Please install pass and pull the latest version of our pass secrets")
-        exit()
-    except AssertionError:
-        print(f"Pass failed: {r.stderr.decode('utf-8')}")
+        print(f"Please install pass and pull the latest version of our pass secrets{hint}")
+        exit(1)
+    if fail_ok:
+        return r.stdout.decode("utf-8")
+    if r.returncode != 0:
+        print(f"Pass failed: {r.stderr.decode('utf-8').strip()}")
+        print(f"Please pull the latest version of our pass secrets{hint}")
         exit(r.returncode)
+    if not r.stdout.strip():
+        print(f"Warning: {filename} is empty in pass")
     return r.stdout.decode("utf-8")
 
 
@@ -42,7 +50,7 @@ def create_unix_user(
     :param ssh_keys: a list of SSH keys which should be able to login to the user
     :param home: home directory, defaults to /home/{unix_user}
     :param create_home: populate a newly created home dir from /etc/skel (useradd -m)
-    :param protect_home: whether to set g+s for the home directory
+    :param protect_home: whether to limit the home directory to the user and its group (mode 770)
     """
     home = home or f"/home/{unix_user}"
     server.user(
@@ -79,8 +87,8 @@ def create_unix_user(
 
     if protect_home:
         files.directory(
-            name=f"chmod: Protect /home/{unix_user} from other users",
-            path=f"/home/{unix_user}",
+            name=f"chmod: Protect {home} from other users",
+            path=home,
             present=True,
             user=unix_user,
             mode="770",
