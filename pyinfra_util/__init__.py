@@ -50,7 +50,7 @@ def create_unix_user(
     :param ssh_keys: a list of SSH keys which should be able to login to the user
     :param home: home directory, defaults to /home/{unix_user}
     :param create_home: populate a newly created home dir from /etc/skel (useradd -m)
-    :param protect_home: whether to set g+s for the home directory
+    :param protect_home: whether to limit the home directory to the user and its group (mode 770)
     """
     home = home or f"/home/{unix_user}"
     server.user(
@@ -87,8 +87,8 @@ def create_unix_user(
 
     if protect_home:
         files.directory(
-            name=f"chmod: Protect /home/{unix_user} from other users",
-            path=f"/home/{unix_user}",
+            name=f"chmod: Protect {home} from other users",
+            path=home,
             present=True,
             user=unix_user,
             mode="770",
