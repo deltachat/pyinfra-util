@@ -15,24 +15,21 @@ def get_pass(filename: str, fail_ok: bool = False, secrets_hint: str | None = No
     :param fail_ok: whether to raise errors (default), or fail silently
     :param secrets_hint: the link to a repository where your pass secrets are stored
     """
-    error_msg = ""
+    hint = f" from {secrets_hint}" if secrets_hint else ""
+    print(f"       \033[1mInvoking pass for \033[0m{filename}")
     try:
-        print(f"       \033[1mInvoking pass for \033[0m{filename}")
         r = subprocess.run(["pass", "show", filename], capture_output=True)
-
     except FileNotFoundError:
-        error_msg = "Please install pass and pull the latest version of our pass secrets"
-    if not r.stdout:
-        error_msg = "Empty passphrase, please pull the latest version of our pass secrets"
-
-    if error_msg:
-        if secrets_hint:
-            error_msg += f" from {secrets_hint}"
-        print(error_msg)
-
-    if r.returncode != 0 and not fail_ok:
-        print(f"Pass failed: {r.stderr.decode('utf-8')}")
+        print(f"Please install pass and pull the latest version of our pass secrets{hint}")
+        exit(1)
+    if fail_ok:
+        return r.stdout.decode("utf-8")
+    if r.returncode != 0:
+        print(f"Pass failed: {r.stderr.decode('utf-8').strip()}")
+        print(f"Please pull the latest version of our pass secrets{hint}")
         exit(r.returncode)
+    if not r.stdout.strip():
+        print(f"Warning: {filename} is empty in pass")
     return r.stdout.decode("utf-8")
 
 
