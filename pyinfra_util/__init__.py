@@ -69,7 +69,7 @@ def create_unix_user(
                 commands=[f"loginctl enable-linger {unix_user}"],
             )
         files.file(
-            name="touch .profile",
+            name=f"touch {home}/.profile",
             path=f"{home}/.profile",
             _su_user=unix_user,
             _use_su_login=True,
