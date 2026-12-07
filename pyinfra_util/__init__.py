@@ -28,8 +28,6 @@ def get_pass(filename: str, fail_ok: bool = False, secrets_hint: str | None = No
         print(f"Pass failed: {r.stderr.decode('utf-8').strip()}")
         print(f"Please pull the latest version of our pass secrets{hint}")
         exit(r.returncode)
-    if not r.stdout.strip():
-        print(f"Warning: {filename} is empty in pass")
     return r.stdout.decode("utf-8")
 
 
