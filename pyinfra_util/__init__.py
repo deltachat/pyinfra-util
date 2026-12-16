@@ -1,12 +1,11 @@
 import importlib.resources
 import subprocess
 from io import StringIO
-from pathlib import Path
 
 from pyinfra import host, logger
 from pyinfra.api import FactBase
-from pyinfra.facts.files import Directory, File
-from pyinfra.operations import apt, files, git, server
+from pyinfra.facts.files import File
+from pyinfra.operations import apt, files, server
 
 
 def get_pass(filename: str, fail_ok: bool = False, secrets_hint: str | None = None) -> str:
@@ -327,82 +326,3 @@ def install_docker():
             ],
             update=True,
         )
-
-
-CMRELAY = "/opt/cmrelay/lib/bin/cmrelay"
-CMRELAY_MTAIL_DIR = "/opt/cmrelay/lib/config/mtail"
-
-
-def deploy_relay(
-    ini: str,
-    installer: str = "cmdeploy",
-    cmdeploy_branch: str = "main",
-    cmrelay_version: str | None = None,
-    cmrelay_sha256: str | None = None,
-    cmrelay_file: str | None = None,
-):
-    """Deploy a chatmail relay with cmdeploy or cmrelay; changing the installer switches between the two.
-
-    :param ini: local path of the chatmail.ini to upload
-    :param installer: "cmdeploy" or "cmrelay"
-    :param cmdeploy_branch: chatmail/relay branch that cmdeploy deploys; cmrelay ignores it
-    :param cmrelay_version: cmrelay release to download, checked against cmrelay_sha256
-    :param cmrelay_file: local installer from a CI run, deployed unsigned; overrides cmrelay_version
-    """
-    # lib/bin/cmrelay is a symlink, which the File fact reports as absent; the installer checks the store too.
-    cmrelay_installed = host.get_fact(Directory, "/opt/cmrelay/lib/store")
-    if installer == "cmrelay":
-        _deploy_cmrelay(ini, cmrelay_installed, cmrelay_version, cmrelay_sha256, cmrelay_file)
-    elif installer == "cmdeploy":
-        _deploy_cmdeploy(ini, cmrelay_installed, cmdeploy_branch)
-    else:
-        raise ValueError(f"unknown relay installer {installer!r}")
-
-
-def _deploy_cmdeploy(ini, cmrelay_installed, branch):
-    if cmrelay_installed:
-        # uninstall unmasks and re-enables the units cmrelay retired, so cmdeploy can take them back
-        server.shell(name="Uninstall cmrelay", commands=[f"{CMRELAY} uninstall --yes"])
-    git.config(key="rebase.autoStash", value="true")
-    git.repo(
-        src="https://github.com/chatmail/relay/",
-        dest="/root/relay",
-        branch=branch,
-        rebase=True,
-    )
-    files.put(name="Upload chatmail.ini", src=ini, dest="/root/relay/chatmail.ini")
-    server.shell(
-        commands=[
-            "cd /root/relay && scripts/initenv.sh",
-            "cd /root/relay && scripts/cmdeploy run --ssh-host @local",
-        ]
-    )
-
-
-def _deploy_cmrelay(ini, cmrelay_installed, version, sha256, local_file):
-    flags = "--yes"
-    if local_file:
-        path = f"/var/cache/{Path(local_file).name}"
-        fetched = files.put(name="Upload cmrelay installer", src=local_file, dest=path)
-        # CI builds are unsigned and share version numbers
-        flags += " --no-verify --force"
-    elif version and sha256:
-        name = f"cmrelay-installer-{version}-x86_64-linux.run"
-        path = f"/var/cache/{name}"
-        fetched = files.download(
-            name="Download cmrelay installer",
-            src=f"https://github.com/hpk42/cmrelay/releases/download/v{version}/{name}",
-            dest=path,
-            sha256sum=sha256,
-        )
-    else:
-        raise ValueError("cmrelay needs cmrelay_file, or cmrelay_version with cmrelay_sha256")
-
-    if not cmrelay_installed:
-        # the first install takes over a relay that cmdeploy set up
-        server.shell(name="Install cmrelay", commands=[f"sh {path}"])
-    elif fetched.changed:
-        server.shell(name="Upgrade cmrelay", commands=[f"{CMRELAY} upgrade {path} {flags}"])
-    files.put(name="Upload chatmail.ini", src=ini, dest="/opt/cmrelay/chatmail.ini")
-    # status exits 1 on a degraded relay, which fails the pyinfra run
-    server.shell(name="Deploy cmrelay", commands=[f"{CMRELAY} deploy --yes", f"{CMRELAY} status"])
