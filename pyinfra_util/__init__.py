@@ -336,7 +336,7 @@ CMRELAY_MTAIL_DIR = "/opt/cmrelay/lib/config/mtail"
 def deploy_relay(
     ini: str,
     installer: str = "cmdeploy",
-    branch: str = "main",
+    cmdeploy_branch: str = "main",
     cmrelay_version: str | None = None,
     cmrelay_sha256: str | None = None,
     cmrelay_file: str | None = None,
@@ -345,7 +345,7 @@ def deploy_relay(
 
     :param ini: local path of the chatmail.ini to upload
     :param installer: "cmdeploy" or "cmrelay"
-    :param branch: chatmail/relay branch that cmdeploy deploys
+    :param cmdeploy_branch: chatmail/relay branch that cmdeploy deploys; cmrelay ignores it
     :param cmrelay_version: cmrelay release to download, checked against cmrelay_sha256
     :param cmrelay_file: local installer from a CI run, deployed unsigned; overrides cmrelay_version
     """
@@ -354,7 +354,7 @@ def deploy_relay(
     if installer == "cmrelay":
         _deploy_cmrelay(ini, cmrelay_installed, cmrelay_version, cmrelay_sha256, cmrelay_file)
     elif installer == "cmdeploy":
-        _deploy_cmdeploy(ini, cmrelay_installed, branch)
+        _deploy_cmdeploy(ini, cmrelay_installed, cmdeploy_branch)
     else:
         raise ValueError(f"unknown relay installer {installer!r}")
 
